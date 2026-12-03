@@ -12,7 +12,7 @@ import org.openpdf.text.pdf.draw.LineSeparator;
 import java.awt.*;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
+import java.util.Objects;
 import java.util.function.Consumer;
 
 public class PdfBuilder {
@@ -57,22 +57,24 @@ public class PdfBuilder {
     private static final Font FONT_SIGNATURE   = new Font(BASE_FONT_BOLD,  7f, Font.BOLD,  SIGNATURE_BLUE);
     private static final Font FONT_HIGHLIGHT = new Font(BASE_FONT_BOLD, 9f, Font.BOLD, SECONDARY);
 
-    // === Empresa ===
-    private static final String COMPANY_NAME = "Ocaña Abogados";
-    private static final String COMPANY_OWNER = "Nuria Ocaña Pérez";
-    private static final String COMPANY_NIF = "46882956D";
-    private static final String COMPANY_ADDRESS = "Paseo de la Castellana, 93-2ª, 28046 Madrid";
-    private static final String COMPANY_PHONE = "+34 644 993 593";
-    private static final String COMPANY_EMAIL = "nuria@ocanabogados.es";
-    private static final String COMPANY_WEB = "www.ocanabogados.es";
-    private static final String LOGO_PATH = "images/oa.png";
-    private static final String STAMP_PATH = "images/stamp.png";
+    public record CompanyDetails(
+            String tradeName, String legalName, String taxId, String address, String phone, String email,
+            String website
+    ) {
+    }
+
+    private final CompanyDetails company;
+    private final byte[] logo;
+    private final byte[] stamp;
 
     private final Document document;
     private final ByteArrayOutputStream outputStream;
     private final PdfWriter writer;
 
-    public PdfBuilder() {
+    public PdfBuilder(CompanyDetails company, byte[] logo, byte[] stamp) {
+        this.company = Objects.requireNonNull(company, "company");
+        this.logo = logo == null ? null : logo.clone();
+        this.stamp = stamp == null ? null : stamp.clone();
         this.outputStream = new ByteArrayOutputStream();
         this.document = new Document(
                 PageSize.A4,
@@ -83,7 +85,7 @@ public class PdfBuilder {
         );
         try {
             this.writer = PdfWriter.getInstance(document, outputStream);
-            this.writer.setPageEvent(new PageFooterEvent());
+            this.writer.setPageEvent(new PageFooterEvent(this.company));
             document.open();
         } catch (Exception e) {
             throw this.onError("creating PDF", e);
@@ -118,9 +120,9 @@ public class PdfBuilder {
             Paragraph info = new Paragraph();
             info.setAlignment(Element.ALIGN_CENTER);
             info.setSpacingBefore(8);
-            info.add(new Chunk(COMPANY_NAME + "\n", FONT_BOLD));
-            info.add(new Chunk(COMPANY_ADDRESS + "\n", FONT_SMALL));
-            info.add(new Chunk("Tel: " + COMPANY_PHONE + " | " + COMPANY_EMAIL + " | " + COMPANY_WEB, FONT_SMALL));
+            info.add(new Chunk(this.company.tradeName() + "\n", FONT_BOLD));
+            info.add(new Chunk(this.company.address() + "\n", FONT_SMALL));
+            info.add(new Chunk("Tel: " + this.company.phone() + " | " + this.company.email() + " | " + this.company.website(), FONT_SMALL));
             document.add(info);
         });
     }
@@ -431,17 +433,7 @@ public class PdfBuilder {
 
             PdfPCell cell = this.noBorderCell();
 
-            // Sello
-            try (InputStream is = this.getClass().getClassLoader().getResourceAsStream(STAMP_PATH)) {
-                if (is != null) {
-                    Image stamp = Image.getInstance(is.readAllBytes());
-                    stamp.scaleToFit(70, 70);
-                    stamp.setAlignment(Element.ALIGN_LEFT);
-                    cell.addElement(stamp);
-                }
-            } catch (Exception e) {
-                throw this.onError("loading stamp", e);
-            }
+            this.addStampToCell(cell, 70, Element.ALIGN_LEFT);
 
             // Línea fina
             Paragraph rule = new Paragraph();
@@ -477,7 +469,7 @@ public class PdfBuilder {
 
             PdfPCell rightCell = this.noBorderCell();
             rightCell.setHorizontalAlignment(Element.ALIGN_RIGHT);
-            addStampToCell(rightCell);
+            this.addStampToCell(rightCell, 80, Element.ALIGN_RIGHT);
 
             Paragraph right = new Paragraph();
             right.setAlignment(Element.ALIGN_RIGHT);
@@ -673,33 +665,31 @@ public class PdfBuilder {
     private PdfPCell createLogoCell() {
         PdfPCell cell = this.noBorderCell();
         cell.setVerticalAlignment(Element.ALIGN_MIDDLE);
-        try (InputStream is = this.getClass().getClassLoader().getResourceAsStream(LOGO_PATH)) {
-            if (is != null) {
-                Image logo = Image.getInstance(is.readAllBytes());
-                logo.scaleToFit(60, 60); // 66% del tamaño anterior (90 -> 60)
+        PdfPTable inner = new PdfPTable(new float[]{35, 65});
+        inner.setWidthPercentage(100);
 
-                PdfPTable inner = new PdfPTable(new float[]{35, 65});
-                inner.setWidthPercentage(100);
-
-                PdfPCell logoCell = this.noBorderCell();
-                logoCell.setVerticalAlignment(Element.ALIGN_MIDDLE);
-                logoCell.addElement(logo);
-                inner.addCell(logoCell);
-
-                PdfPCell nameCell = this.noBorderCell();
-                nameCell.setVerticalAlignment(Element.ALIGN_MIDDLE);
-                Paragraph names = new Paragraph();
-                names.setLeading(12);
-                names.add(new Chunk(COMPANY_NAME + "\n", FONT_HEADER_BOLD));
-                names.add(new Chunk(COMPANY_OWNER, FONT_HEADER));
-                nameCell.addElement(names);
-                inner.addCell(nameCell);
-
-                cell.addElement(inner);
+        PdfPCell logoCell = this.noBorderCell();
+        logoCell.setVerticalAlignment(Element.ALIGN_MIDDLE);
+        if (this.logo != null) {
+            try {
+                Image image = Image.getInstance(this.logo);
+                image.scaleToFit(60, 60);
+                logoCell.addElement(image);
+            } catch (Exception e) {
+                throw this.onError("loading logo", e);
             }
-        } catch (Exception e) {
-            throw this.onError("loading logo", e);
         }
+        inner.addCell(logoCell);
+
+        PdfPCell nameCell = this.noBorderCell();
+        nameCell.setVerticalAlignment(Element.ALIGN_MIDDLE);
+        Paragraph names = new Paragraph();
+        names.setLeading(12);
+        names.add(new Chunk(this.company.tradeName() + "\n", FONT_HEADER_BOLD));
+        names.add(new Chunk(this.company.legalName(), FONT_HEADER));
+        nameCell.addElement(names);
+        inner.addCell(nameCell);
+        cell.addElement(inner);
         return cell;
     }
 
@@ -710,10 +700,10 @@ public class PdfBuilder {
         Paragraph info = new Paragraph();
         info.setAlignment(Element.ALIGN_RIGHT);
         info.setLeading(13);
-        info.add(new Chunk("NIF: " + COMPANY_NIF + "\n", FONT_HEADER));
-        info.add(new Chunk(COMPANY_ADDRESS + "\n", FONT_HEADER));
-        info.add(new Chunk("Tel: " + COMPANY_PHONE + "\n", FONT_HEADER));
-        info.add(new Chunk(COMPANY_EMAIL + " | " + COMPANY_WEB, FONT_HEADER));
+        info.add(new Chunk("NIF: " + this.company.taxId() + "\n", FONT_HEADER));
+        info.add(new Chunk(this.company.address() + "\n", FONT_HEADER));
+        info.add(new Chunk("Tel: " + this.company.phone() + "\n", FONT_HEADER));
+        info.add(new Chunk(this.company.email() + " | " + this.company.website(), FONT_HEADER));
         cell.addElement(info);
         return cell;
     }
@@ -783,27 +773,15 @@ public class PdfBuilder {
         }
     }
 
-    private void addStamp() {
-        try (InputStream is = this.getClass().getClassLoader().getResourceAsStream(STAMP_PATH)) {
-            if (is != null) {
-                Image stamp = Image.getInstance(is.readAllBytes());
-                stamp.scaleToFit(80, 80);
-                stamp.setAlignment(Element.ALIGN_LEFT);
-                document.add(stamp);
-            }
-        } catch (Exception e) {
-            throw this.onError("loading stamp", e);
+    private void addStampToCell(PdfPCell cell, float size, int alignment) {
+        if (this.stamp == null) {
+            return;
         }
-    }
-
-    private void addStampToCell(PdfPCell cell) {
-        try (InputStream is = this.getClass().getClassLoader().getResourceAsStream(STAMP_PATH)) {
-            if (is != null) {
-                Image stamp = Image.getInstance(is.readAllBytes());
-                stamp.scaleToFit(80, 80);
-                stamp.setAlignment(Element.ALIGN_RIGHT);
-                cell.addElement(stamp);
-            }
+        try {
+            Image image = Image.getInstance(this.stamp);
+            image.scaleToFit(size, size);
+            image.setAlignment(alignment);
+            cell.addElement(image);
         } catch (Exception e) {
             throw this.onError("loading stamp", e);
         }
@@ -899,7 +877,12 @@ public class PdfBuilder {
     // =========================================================================
     private static class PageFooterEvent extends PdfPageEventHelper {
 
+        private final CompanyDetails company;
         private PdfTemplate totalPages;
+
+        private PageFooterEvent(CompanyDetails company) {
+            this.company = company;
+        }
 
         @Override
         public void onOpenDocument(PdfWriter writer, Document document) {
@@ -922,7 +905,7 @@ public class PdfBuilder {
             cb.restoreState();
 
             // Contacto centrado
-            Phrase footer = new Phrase(COMPANY_EMAIL + "  ·  " + COMPANY_PHONE, FONT_SMALL);
+            Phrase footer = new Phrase(this.company.email() + "  ·  " + this.company.phone(), FONT_SMALL);
             ColumnText.showTextAligned(cb, Element.ALIGN_CENTER, footer,
                     (document.right() + document.leftMargin()) / 2, footerTextY, 0);
 
