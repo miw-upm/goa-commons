@@ -33,7 +33,7 @@ class PdfBuilderCheck {
     @Test
     @DisplayName("Genera una factura proforma completa y la guarda en target/pdf-tests")
     void shouldGenerateProformaInvoice() throws Exception {
-        byte[] pdfBytes = new PdfBuilder()
+        byte[] pdfBytes = PdfBuilderFixture.builder()
                 .header()
                 .title("FACTURA PROFORMA")
                 .space()
@@ -106,7 +106,7 @@ class PdfBuilderCheck {
     @Test
     @DisplayName("Genera una hoja de encargo profesional completa y la guarda en target/pdf-tests")
     void shouldGenerateEngagementSheet() throws Exception {
-        byte[] pdfBytes = new PdfBuilder()
+        byte[] pdfBytes = PdfBuilderFixture.builder()
                 .header()
                 .title("HOJA DE ENCARGO PROFESIONAL")
                 .space()

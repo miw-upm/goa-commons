@@ -4,7 +4,6 @@ import org.junit.jupiter.api.Test;
 import org.openpdf.text.pdf.PdfReader;
 import org.openpdf.text.pdf.parser.PdfTextExtractor;
 
-import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -15,7 +14,7 @@ class PdfBuilderTest {
 
     @Test
     void shouldRenderFooterOnFirstPage() throws Exception {
-        PdfBuilder pdfBuilder = new PdfBuilder()
+        PdfBuilder pdfBuilder = PdfBuilderFixture.builder()
                 .header()
                 .title("PRUEBA PDF");
 
@@ -32,8 +31,8 @@ class PdfBuilderTest {
             PdfTextExtractor extractor = new PdfTextExtractor(reader);
             String firstPageText = extractor.getTextFromPage(1);
             assertThat(firstPageText).contains("PRUEBA PDF");
-            assertThat(firstPageText).contains("nuria@ocanabogados.es");
-            assertThat(firstPageText).contains("+34 644 993 593");
+            assertThat(firstPageText).contains("contacto@example.com", "+34 600 000 000");
+            assertThat(extractor.getTextFromPage(2)).contains("contacto@example.com", "+34 600 000 000");
         } finally {
             reader.close();
         }
@@ -41,9 +40,9 @@ class PdfBuilderTest {
 
     @Test
     void shouldRenderMultiSignatureWithImage() throws Exception {
-        byte[] signatureImage = this.requiredResourceBytes("images/only-sign.png");
+        byte[] signatureImage = PdfBuilderFixture.image();
 
-        byte[] pdfBytes = new PdfBuilder()
+        byte[] pdfBytes = PdfBuilderFixture.builder()
                 .header()
                 .title("MULTI SIGNATURE")
                 .multiSignatureWithSignatures(
@@ -76,9 +75,9 @@ class PdfBuilderTest {
 
     @Test
     void shouldRenderMultiSignatureWithoutRightLabelSplitInTwoColumns() throws Exception {
-        byte[] signatureImage = this.requiredResourceBytes("images/only-sign.png");
+        byte[] signatureImage = PdfBuilderFixture.image();
 
-        byte[] pdfBytes = new PdfBuilder()
+        byte[] pdfBytes = PdfBuilderFixture.builder()
                 .header()
                 .title("MULTI SIGNATURE SPLIT")
                 .multiSignatureWithSignatures(
@@ -107,13 +106,6 @@ class PdfBuilderTest {
             assertThat(firstPageText).doesNotContain("Firma Texto 2");
         } finally {
             reader.close();
-        }
-    }
-
-    private byte[] requiredResourceBytes(String resourcePath) throws Exception {
-        try (InputStream inputStream = this.getClass().getClassLoader().getResourceAsStream(resourcePath)) {
-            assertThat(inputStream).as("resource: " + resourcePath).isNotNull();
-            return inputStream.readAllBytes();
         }
     }
 
