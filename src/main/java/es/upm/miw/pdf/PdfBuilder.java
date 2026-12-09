@@ -13,7 +13,6 @@ import java.awt.*;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.Objects;
-import java.util.function.Consumer;
 
 public class PdfBuilder {
 
@@ -33,7 +32,6 @@ public class PdfBuilder {
     private static final Color OUTLINE_VARIANT     = new Color(0xE3, 0xDF, 0xD8); // bordes suaves
     private static final Color SURFACE_LOWEST      = new Color(0xFE, 0xFC, 0xF7); // casi blanco crema
     private static final Color SURFACE_LOW         = new Color(0xF5, 0xF1, 0xE9); // crema
-    private static final Color PRIMARY_CONTAINER   = new Color(0xF5, 0xE6, 0xD3); // dorado claro
     private static final Color SIGNATURE_BLUE      = new Color(0, 51, 153);
 
     // === Fuentes ===
@@ -42,7 +40,6 @@ public class PdfBuilder {
 
     private static final Font FONT_NORMAL      = new Font(BASE_FONT,      8.5f, Font.NORMAL, ON_SURFACE);
     private static final Font FONT_BOLD        = new Font(BASE_FONT_BOLD, 8.5f, Font.BOLD,   ON_SURFACE);
-    private static final Font FONT_MUTED       = new Font(BASE_FONT,       8f, Font.NORMAL, ON_SURFACE_VARIANT);
     private static final Font FONT_TITLE       = new Font(BASE_FONT_BOLD, 11f, Font.BOLD,   ON_SURFACE);
     private static final Font FONT_KICKER      = new Font(BASE_FONT_BOLD,  9f, Font.BOLD, PRIMARY);
     private static final Font FONT_SECTION     = new Font(BASE_FONT_BOLD, 10f, Font.BOLD,   ON_SURFACE);
@@ -53,7 +50,6 @@ public class PdfBuilder {
     private static final Font FONT_TABLE_FOOT = new Font(BASE_FONT_BOLD, 7.5f, Font.BOLD, ON_SURFACE);
     private static final Font FONT_TABLE_CELL  = new Font(BASE_FONT,       7f, Font.NORMAL, ON_SURFACE);
     private static final Font FONT_TABLE_CELL_BOLD = new Font(BASE_FONT_BOLD, 7f, Font.BOLD, ON_SURFACE);
-    private static final Font FONT_TABLE_TOTAL = new Font(BASE_FONT_BOLD, 8.5f, Font.BOLD, PRIMARY);
     private static final Font FONT_SIGNATURE   = new Font(BASE_FONT_BOLD,  7f, Font.BOLD,  SIGNATURE_BLUE);
     private static final Font FONT_HIGHLIGHT = new Font(BASE_FONT_BOLD, 9f, Font.BOLD, SECONDARY);
 
@@ -178,20 +174,6 @@ public class PdfBuilder {
         });
     }
 
-    /** Línea fina horizontal en color outline-variant (separador visual suave). */
-    public PdfBuilder line() {
-        PdfContentByte cb = writer.getDirectContent();
-        float y = writer.getVerticalPosition(true) - 5;
-        cb.saveState();
-        cb.setLineWidth(0.6f);
-        cb.setColorStroke(OUTLINE_VARIANT);
-        cb.moveTo(document.leftMargin(), y);
-        cb.lineTo(document.right(), y);
-        cb.stroke();
-        cb.restoreState();
-        return this;
-    }
-
     /** Filete ultra-fino en outline-variant. */
     public PdfBuilder softLine() {
         PdfContentByte cb = writer.getDirectContent();
@@ -280,16 +262,6 @@ public class PdfBuilder {
         return this;
     }
 
-    public PdfBuilder labelValue(String label, String value) {
-        return this.add("label-value", () -> {
-            Paragraph p = new Paragraph();
-            p.setLeading(14);
-            p.add(new Chunk(label + "  ", FONT_MUTED));
-            p.add(new Chunk(value != null ? value : "—", FONT_BOLD));
-            document.add(p);
-        });
-    }
-
     // =========================================================================
     // LISTAS
     // =========================================================================
@@ -322,19 +294,6 @@ public class PdfBuilder {
     }
 
     // =========================================================================
-    // COLUMNAS
-    // =========================================================================
-
-    public PdfBuilder twoColumns(Consumer<ColumnBuilder> leftContent, Consumer<ColumnBuilder> rightContent) {
-        return this.add("two columns", () -> {
-            PdfPTable table = this.createTable(2);
-            table.addCell(this.createColumnCell(leftContent, 0, 10));
-            table.addCell(this.createColumnCell(rightContent, 10, 0));
-            document.add(table);
-        });
-    }
-
-    // =========================================================================
     // TABLAS
     // =========================================================================
 
@@ -343,24 +302,6 @@ public class PdfBuilder {
             this.validateTableInput(headers, rows);
             java.util.List<String[]> validFooters = this.validateFooters(headers, footers);
             PdfPTable table = this.createDataTable(headers.length);
-            this.addTableHeaders(table, headers);
-            this.addTableRows(table, rows, !validFooters.isEmpty());
-            for (int i = 0; i < validFooters.size(); i++) {
-                this.addTableFooter(table, validFooters.get(i), i == 0);
-            }
-            document.add(table);
-        });
-    }
-
-    public PdfBuilder table(String[] headers, float[] widths, java.util.List<String[]> rows, String[]... footers) {
-        return this.add("table", () -> {
-            this.validateTableInput(headers, rows);
-            this.validateColumnWidths(headers, widths);
-            java.util.List<String[]> validFooters = this.validateFooters(headers, footers);
-            PdfPTable table = new PdfPTable(widths);
-            table.setWidthPercentage(100);
-            table.setSpacingBefore(4);
-            table.setSpacingAfter(8);
             this.addTableHeaders(table, headers);
             this.addTableRows(table, rows, !validFooters.isEmpty());
             for (int i = 0; i < validFooters.size(); i++) {
@@ -385,39 +326,6 @@ public class PdfBuilder {
             valid.add(footer);
         }
         return valid;
-    }
-
-    public PdfBuilder tableWithTotal(String[] headers, java.util.List<String[]> rows, String totalLabel, String totalValue) {
-        return this.add("table with total", () -> {
-            this.validateTableInput(headers, rows);
-            if (headers.length < 2) {
-                throw new IllegalArgumentException("tableWithTotal requires at least 2 header columns");
-            }
-            PdfPTable table = this.createDataTable(headers.length);
-            this.addTableHeaders(table, headers);
-            this.addTableRows(table, rows, true);
-
-            // Fila de total: fondo primary-container suave, sin borde superior fuerte
-            PdfPCell labelCell = new PdfPCell(new Phrase(totalLabel, FONT_TABLE_TOTAL));
-            labelCell.setColspan(headers.length - 1);
-            labelCell.setPadding(10);
-            labelCell.setBorder(Rectangle.NO_BORDER);
-            labelCell.setBorderColorTop(PRIMARY);
-            labelCell.setBorderWidthTop(1.2f);
-            labelCell.setHorizontalAlignment(Element.ALIGN_RIGHT);
-            labelCell.setBackgroundColor(PRIMARY_CONTAINER);
-            table.addCell(labelCell);
-
-            PdfPCell valueCell = new PdfPCell(new Phrase(totalValue, FONT_TABLE_TOTAL));
-            valueCell.setPadding(10);
-            valueCell.setBorder(Rectangle.NO_BORDER);
-            valueCell.setBorderColorTop(PRIMARY);
-            valueCell.setBorderWidthTop(1.2f);
-            valueCell.setBackgroundColor(PRIMARY_CONTAINER);
-            table.addCell(valueCell);
-
-            document.add(table);
-        });
     }
 
     // =========================================================================
@@ -504,29 +412,6 @@ public class PdfBuilder {
             table.addCell(rightCell);
             document.add(table);
         });
-    }
-
-    public PdfBuilder twoColumnSignature(String leftLabel, String rightLabel) {
-        return this.add("signature lines", () -> {
-            document.add(Chunk.NEWLINE);
-            document.add(Chunk.NEWLINE);
-            PdfPTable table = this.createTable(2);
-            table.addCell(this.createSignatureCell(leftLabel, Element.ALIGN_LEFT));
-            table.addCell(this.createSignatureCell(rightLabel, Element.ALIGN_RIGHT));
-            document.add(table);
-        });
-    }
-
-    public PdfBuilder image(byte[] imageBytes, float width) {
-        try {
-            Image img = Image.getInstance(imageBytes);
-            img.scaleToFit(width, 1000);
-            img.setAlignment(Element.ALIGN_CENTER);
-            document.add(img);
-        } catch (IOException | DocumentException e) {
-            throw this.onError("adding image", e);
-        }
-        return this;
     }
 
     public byte[] build() {
@@ -645,16 +530,6 @@ public class PdfBuilder {
         }
     }
 
-    private void validateColumnWidths(String[] headers, float[] widths) {
-        if (widths == null || widths.length == 0) {
-            throw new IllegalArgumentException("table widths must not be null or empty");
-        }
-        if (widths.length != headers.length) {
-            throw new IllegalArgumentException("table widths size (" + widths.length
-                    + ") must match headers size (" + headers.length + ")");
-        }
-    }
-
     private PdfPCell noBorderCell() {
         PdfPCell cell = new PdfPCell();
         cell.setBorder(Rectangle.NO_BORDER);
@@ -705,25 +580,6 @@ public class PdfBuilder {
         info.add(new Chunk("Tel: " + this.company.phone() + "\n", FONT_HEADER));
         info.add(new Chunk(this.company.email() + " | " + this.company.website(), FONT_HEADER));
         cell.addElement(info);
-        return cell;
-    }
-
-    private PdfPCell createColumnCell(Consumer<ColumnBuilder> content, int paddingLeft, int paddingRight) {
-        PdfPCell cell = this.noBorderCell();
-        cell.setPaddingLeft(paddingLeft);
-        cell.setPaddingRight(paddingRight);
-        content.accept(new ColumnBuilder(cell));
-        return cell;
-    }
-
-    private PdfPCell createSignatureCell(String label, int alignment) {
-        PdfPCell cell = this.noBorderCell();
-        Paragraph p = new Paragraph();
-        p.setAlignment(alignment);
-        p.add(thinRuleChunk(140f));
-        p.add(new Chunk("\n", FONT_SMALL));
-        p.add(new Chunk(label, FONT_SMALL));
-        cell.addElement(p);
         return cell;
     }
 
@@ -803,72 +659,6 @@ public class PdfBuilder {
 
         public LeftSignature(String label, String signature) {
             this(label, signature, null);
-        }
-    }
-
-    // =========================================================================
-    // ColumnBuilder
-    // =========================================================================
-    public static class ColumnBuilder {
-        private final PdfPCell cell;
-
-        ColumnBuilder(PdfPCell cell) {
-            this.cell = cell;
-        }
-
-        public ColumnBuilder paragraph(String text) {
-            Paragraph p = new Paragraph(text, FONT_NORMAL);
-            p.setLeading(14);
-            cell.addElement(p);
-            return this;
-        }
-
-        public ColumnBuilder paragraphBold(String text) {
-            return this.paragraphBold(text, Element.ALIGN_LEFT);
-        }
-
-        public ColumnBuilder paragraphBold(String text, int alignment) {
-            Paragraph p = new Paragraph(text, FONT_BOLD);
-            p.setAlignment(alignment);
-            p.setLeading(14);
-            cell.addElement(p);
-            return this;
-        }
-
-        public ColumnBuilder section(String text) {
-            Paragraph p = new Paragraph();
-            Chunk c = new Chunk(text.toUpperCase(), FONT_KICKER);
-            c.setCharacterSpacing(1.2f);
-            p.add(c);
-            p.setSpacingAfter(4);
-            cell.addElement(p);
-            return this;
-        }
-
-        public ColumnBuilder space() {
-            cell.addElement(Chunk.NEWLINE);
-            return this;
-        }
-
-        public ColumnBuilder list(java.util.List<String> items) {
-            List list = new List(List.UNORDERED);
-            list.setListSymbol(new Chunk("•  ", new Font(BASE_FONT_BOLD, 10f, Font.BOLD, PRIMARY)));
-            items.forEach(item -> {
-                ListItem li = new ListItem(item + ".", FONT_NORMAL);
-                li.setLeading(14);
-                list.add(li);
-            });
-            cell.addElement(list);
-            return this;
-        }
-
-        public ColumnBuilder labelValue(String label, String value) {
-            Paragraph p = new Paragraph();
-            p.setLeading(14);
-            p.add(new Chunk(label + "  ", FONT_MUTED));
-            p.add(new Chunk(value != null ? value : "—", FONT_BOLD));
-            cell.addElement(p);
-            return this;
         }
     }
 
